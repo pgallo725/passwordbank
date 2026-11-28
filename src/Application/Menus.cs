@@ -209,8 +209,15 @@ internal partial class Program
             if (group == string.Empty)
                 return;
 
+            static string EscapeCompositeFormatLiteral(string value) =>
+                value.Replace("{", "{{", StringComparison.Ordinal)
+                     .Replace("}", "}}", StringComparison.Ordinal);
+
+            // Because the group name is inserted into the CompositeFormat string below, it must be escaped properly
+            string safeGroup = EscapeCompositeFormatLiteral(Markup.Escape(group));
+
             string title = $"[{ColorPalette.NEUTRAL}]>> OPERATION[/] [{ColorPalette.PRIMARY}]LIST CREDENTIAL RECORDS (EMAIL)[/]";
-            var headerFormat = CompositeFormat.Parse($"[{ColorPalette.NEUTRAL}]Showing [bold]{{0}}[/] credential(s) from group '{group}'.[/]");
+            var headerFormat = CompositeFormat.Parse($"[{ColorPalette.NEUTRAL}]Showing [bold]{{0}}[/] credential(s) from group '{safeGroup}'.[/]");
 
             // Show the menu to select a credential record from the list
             CredentialSelectionMenu(groups[group], title, headerFormat);
