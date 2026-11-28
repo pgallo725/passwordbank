@@ -287,16 +287,22 @@ internal partial class Program
         KeyGenerator keygen = database.GetKeyGenerator();
         using PlaintextCredential plaintextCredential = credential.Decrypt(keygen, masterPassword);
 
+        // Use dedicated variables for better clarity in the code below
+        string identifier = plaintextCredential.Name;
+        string? email = plaintextCredential.EmailAddress;
+        string? username = plaintextCredential.Username;
+        string password = plaintextCredential.Password.ToString(); // TODO: avoid the string conversion (?)
+
         // Display credential information in a table
         Table table = new();
         table.Title($"[{ColorPalette.PRIMARY} bold]Credential Information[/]");
         table.Border(TableBorder.Heavy);
         table.AddColumn("Key", c => c.Alignment(Justify.Right));
         table.AddColumn("Value", c => c.Alignment(Justify.Center));
-        table.AddRow($"[{ColorPalette.SECONDARY}]Identifier[/]", Markup.Escape(plaintextCredential.Name));
-        table.AddRow($"[{ColorPalette.SECONDARY}]Email Address[/]", Markup.Escape(plaintextCredential.EmailAddress ?? string.Empty));
-        table.AddRow($"[{ColorPalette.SECONDARY}]Username[/]", Markup.Escape(plaintextCredential.Username ?? string.Empty));
-        table.AddRow($"[{ColorPalette.SECONDARY}]Password[/]", Markup.Escape(plaintextCredential.Password.ToString())); // TODO: avoid the string conversion (?)
+        table.AddRow($"[{ColorPalette.SECONDARY}]Identifier[/]", Markup.Escape(identifier));
+        table.AddRow($"[{ColorPalette.SECONDARY}]Email Address[/]", string.IsNullOrEmpty(email) ? $"[{ColorPalette.NEUTRAL}]N/A[/]" : Markup.Escape(email!));
+        table.AddRow($"[{ColorPalette.SECONDARY}]Username[/]", string.IsNullOrEmpty(username) ? $"[{ColorPalette.NEUTRAL}]N/A[/]" : Markup.Escape(username!));
+        table.AddRow($"[{ColorPalette.SECONDARY}]Password[/]", Markup.Escape(password));
         table.HideHeaders();
         table.ShowRowSeparators();
 
