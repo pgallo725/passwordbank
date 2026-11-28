@@ -67,14 +67,14 @@ internal partial class Program
             }
 
             ConsoleHelper.SaveCheckpoint();
-            bool quit = false;
+            bool loop = true;
 
             // Main application loop
-            while (!quit)
+            while (loop)
             {
                 try
                 {
-                    quit = MainMenu();
+                    loop = MainMenu();
                 }
                 catch (Exception e)
                 {

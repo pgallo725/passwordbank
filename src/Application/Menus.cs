@@ -75,7 +75,8 @@ internal partial class Program
     /// or navigates to sub-menus when the operations requires a multi-step workflow.
     /// </summary>
     /// <returns>
-    /// <see langword="true"/> when the user quit the application; otherwise, <see langword="false"/>.
+    /// <see langword="true"/> when the application loop should continue (displaying the main menu again)<br/>
+    /// <see langword="false"/> when the user chose to quit the application and the loop should terminate.
     /// </returns>
     internal static bool MainMenu()
     {
@@ -162,7 +163,7 @@ internal partial class Program
                     // NOTHING TO DO
                     break;
             }
-            return (mainAction == MainMenuAction.Quit);
+            return (mainAction != MainMenuAction.Quit);
         }
         finally
         {
