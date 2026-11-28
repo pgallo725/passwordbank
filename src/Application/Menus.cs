@@ -70,6 +70,13 @@ internal partial class Program
     };
 
 
+    /// <summary>
+    /// Displays the application's main menu and processes the user-selected operations,
+    /// or navigates to sub-menus when the operations requires a multi-step workflow.
+    /// </summary>
+    /// <returns>
+    /// <see langword="true"/> when the user quit the application; otherwise, <see langword="false"/>.
+    /// </returns>
     internal static bool MainMenu()
     {
         ConsoleHelper.SaveCheckpoint();
@@ -166,6 +173,11 @@ internal partial class Program
     }
 
 
+    /// <summary>
+    /// Displays a menu for selecting a set of credentials grouped by email address.
+    /// The credentials of the selected group are then routed to the CredentialSelectionMenu.
+    /// </summary>
+    /// <param name="groups">The credential groups organized by email address.</param>
     internal static void GroupSelectionMenu(Dictionary<string, List<EncryptedCredential>> groups)
     {
         ConsoleHelper.SaveCheckpoint();
@@ -274,6 +286,13 @@ internal partial class Program
     }
 
 
+    /// <summary>
+    /// Displays a menu from which the user can select one credential record from a list of available entries.
+    /// The selected credential is then routed to its own CredentialActionMenu.
+    /// </summary>
+    /// <param name="credentials">The list of credentials available for selection.</param>
+    /// <param name="title">The title displayed above the menu.</param>
+    /// <param name="headerFormat">The format string from which the menu header will be built (by adding the credential count).</param>
     internal static void CredentialSelectionMenu(List<EncryptedCredential> credentials, string title, CompositeFormat headerFormat)
     {
         if (headerFormat.MinimumArgumentCount != 1)
@@ -325,6 +344,12 @@ internal partial class Program
     }
 
 
+    /// <summary>
+    /// Displays a menu for selecting which operation should be applied to the selected credential record.
+    /// No further sub-menus are accessible from here, control returns to the caller after the user-selected action is performed.
+    /// </summary>
+    /// <param name="credential">The credential whose available operations are displayed.</param>
+    /// <param name="credentialsList">The list containing the selected credential.</param>
     internal static void CredentialActionMenu(EncryptedCredential credential, List<EncryptedCredential> credentialsList)
     {
         ConsoleHelper.SaveCheckpoint();
