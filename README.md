@@ -22,7 +22,7 @@ PasswordBank is a lightweight, offline password manager with an easy-to-use cons
 
 ## Supported platforms
 
-*PasswordBank* should run on almost any platform that supports .NET 10:
+*PasswordBank* should run on almost any platform that supports .NET 11:
 - **Windows** (x86, x64 and ARM64)
 - **Linux** (x64 and ARM64)
 - **macOS** (x64 and ARM64)
@@ -59,7 +59,7 @@ Pre-built binaries are available for all supported Windows architectures on the 
 
 These operating systems are supported, but pre-built binaries are not available so you should build the project yourself on the target system:
 
-1. Install the [.NET 10 SDK](https://dotnet.microsoft.com/it-it/download/dotnet/10.0)
+1. Install the [.NET 11 SDK](https://dotnet.microsoft.com/it-it/download/dotnet/11.0)
 2. Open your terminal of choice and run the following commands:
 
 ```bash
