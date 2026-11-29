@@ -71,7 +71,7 @@ internal partial class Program
 
 
     /// <summary>
-    /// Displays the application's main menu and processes the user-selected operations,
+    /// Displays the application's main menu and processes the user-selected operations,<br/>
     /// or navigates to sub-menus when the operations requires a multi-step workflow.
     /// </summary>
     /// <returns>
@@ -175,7 +175,7 @@ internal partial class Program
 
 
     /// <summary>
-    /// Displays a menu for selecting a set of credentials grouped by email address.
+    /// Displays a menu for selecting a set of credentials grouped by email address.<br/>
     /// The credentials of the selected group are then routed to the CredentialSelectionMenu.
     /// </summary>
     /// <param name="groups">The credential groups organized by email address.</param>
@@ -288,7 +288,7 @@ internal partial class Program
 
 
     /// <summary>
-    /// Displays a menu from which the user can select one credential record from a list of available entries.
+    /// Displays a menu from which the user can select one credential record from a list of available entries.<br/>
     /// The selected credential is then routed to its own CredentialActionMenu.
     /// </summary>
     /// <param name="credentials">The list of credentials available for selection.</param>
@@ -346,7 +346,7 @@ internal partial class Program
 
 
     /// <summary>
-    /// Displays a menu for selecting which operation should be applied to the selected credential record.
+    /// Displays a menu for selecting which operation should be applied to the selected credential record.<br/>
     /// No further sub-menus are accessible from here, control returns to the caller after the user-selected action is performed.
     /// </summary>
     /// <param name="credential">The credential whose available operations are displayed.</param>
