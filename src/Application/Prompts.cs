@@ -38,6 +38,12 @@ internal partial class Program
             // Check the password against the key stored in the database
             isCorrectPassword = database?.VerifyPassword(inputPassword) ?? false;
         }
+        catch (ApplicationException)
+        {
+            database?.Dispose();
+            inputPassword.Zeroise();
+            throw;
+        }
         catch (Exception)
         {
             isCorrectPassword = false;

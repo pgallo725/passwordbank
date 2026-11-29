@@ -95,6 +95,19 @@ namespace PasswordBank.DataModel
             };
         }
 
+        /// Legacy decryption of AES-256-GCM payloads without padding, required for
+        /// migrating older databases to the new fixed-size (padded) encryption scheme.
+        public PlaintextCredential DecryptLegacy_v1(ReadOnlySpan<byte> key)
+        {
+            return new PlaintextCredential()
+            {
+                Name = Name,
+                EmailAddress = EmailAddress,
+                Username = Username,
+                Password = new(AES256.DecryptLegacy_v1(EncryptedPassword, key, EncryptionNonce, EncryptionTag)),
+            };
+        }
+
         public PlaintextCredential Decrypt(KeyGenerator keygen, SecretString password)
         {
             Span<byte> key = stackalloc byte[AES256.KeySize];

@@ -1,6 +1,7 @@
 ﻿using Microsoft.Data.Sqlite;
 using PasswordBank.Cryptography;
 using PasswordBank.Foundation;
+using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;
 using static SQLitePCL.raw;
@@ -23,6 +24,11 @@ namespace PasswordBank.DataModel
         /// to select the cipher scheme used for encrypting the database connection.
         /// </summary>
         private static readonly string CipherString = "cipher=chacha20";   // use ChaCha20 encryption + Poly1305 HMAC
+
+        /// <summary>
+        /// The current database version number.
+        /// </summary>
+        private const int CurrentDatabaseVersion = 2;
 
 
         private readonly SqliteConnection connection;
@@ -120,10 +126,9 @@ namespace PasswordBank.DataModel
                 Cryptography.Random.Fill(encryptionSalt);
                 PBKDF2.GenerateKey(password.GetData(), verificationSalt, masterPasswordHash);
 
-                // Database schema version number
-                byte[] databaseVersion = BitConverter.GetBytes(1);
-                if (!BitConverter.IsLittleEndian)
-                    Array.Reverse(databaseVersion); // make sure byte sequence is little endian
+                // Database version number
+                byte[] databaseVersion = new byte[sizeof(int)];
+                BinaryPrimitives.WriteInt32LittleEndian(databaseVersion, CurrentDatabaseVersion);
 
                 // Insert these values into the ServiceData table
                 int added = 0;
@@ -190,16 +195,17 @@ namespace PasswordBank.DataModel
 
         /// <summary>
         /// Open a connection to an existing (encrypted) credentials database.
+        /// If the database is of an older version, it also performs migration to the latest version.
         /// </summary>
         /// <param name="password">The password used to encrypt the database.</param>
-        /// <exception cref="ApplicationException"></exception>
+        /// <exception cref="ApplicationException"/>
         /// <returns>
         /// A reference to the opened database if the password was correct, otherwise null.
         /// </returns>
         public static Database? Open(SecretString password)
         {
             if (!File.Exists(DatabaseFilePath))
-                throw new ApplicationException("Database file not found.");
+                throw new FileNotFoundException("Database file not found.");
 
             if (password is null || password.GetLength() == 0)
                 throw new ArgumentException("Value cannot be a null or empty SecretString.", nameof(password));
@@ -278,14 +284,21 @@ namespace PasswordBank.DataModel
                     if (reader.Read())
                     {
                         byte[] versionBytes = reader.GetFieldValue<byte[]>(0);
-                        if (!BitConverter.IsLittleEndian)
-                            Array.Reverse(versionBytes);
-                        version = BitConverter.ToInt32(versionBytes);
+                        if (versionBytes.Length != sizeof(int))
+                            throw new ApplicationException("Invalid database version value.");
+
+                        version = BinaryPrimitives.ReadInt32LittleEndian(versionBytes);
                     }
                 }
 
-                if (found != 14 || version != 1)
+                if (found != 14)
                     throw new ApplicationException("Invalid database schema.");
+                if (version < 1 || version > CurrentDatabaseVersion)
+                    throw new ApplicationException($"Unsupported database version {version}.");
+
+                // If the database is an older version, migrate it to the current version
+                if (version < CurrentDatabaseVersion)
+                    database.MigrateDatabaseVersion(password, version, CurrentDatabaseVersion);
 
                 return database;
             }
@@ -308,10 +321,139 @@ namespace PasswordBank.DataModel
 
 
         /// <summary>
+        /// Migrates the database from the given (current) version to the target version.<br/>
+        /// Database changes are applied within a transaction and rolled back if migration fails.
+        /// </summary>
+        /// <param name="password">The password used to verify access to the database.</param>
+        /// <param name="currentVersion">The database's current version.</param>
+        /// <param name="targetVersion">The database version to migrate to.</param>
+        /// <exception cref="ApplicationException"/>
+        private void MigrateDatabaseVersion(SecretString password, int currentVersion, int targetVersion)
+        {
+            if (!VerifyPassword(password))
+                throw new ApplicationException("Password verification failed when attempting database migration.");
+
+            // NOTE: the whole set of database changes required for a version migration
+            // is wrapped into a single transaction, to rollback in case anything fails.
+            using var transaction = connection.BeginTransaction();
+            int initialVersion = currentVersion;
+            try
+            {
+                while (currentVersion < targetVersion)
+                {
+                    // Perform the database migration in incremental steps:
+                    // migrate from version X to X+1, then X+1 to X+2 and so on...
+                    if (currentVersion == 1)
+                    {
+                        if (!MigrateToVersion2(password, transaction))
+                            throw new ApplicationException("Failed to migrate the database to version 2.");
+
+                        currentVersion = 2;
+                        if (!UpdateDatabaseVersion(currentVersion, transaction))
+                            throw new ApplicationException("Failed to update the database version number.");
+                    }
+                    else throw new ApplicationException($"No migration path exists from database version {currentVersion}.");
+                }
+
+                transaction.Commit();
+            }
+            catch (Exception exception)
+            {
+                transaction.Rollback();
+
+                throw new ApplicationException(
+                    $"Failed to migrate the database from version {initialVersion} to {targetVersion}.",
+                    exception
+                );
+            }
+        }
+
+
+        /// <summary>
+        /// Migrates legacy version 1 credentials to the encrypted format of version 2.
+        /// </summary>
+        /// <param name="password">The database password, to authorize the operation.</param>
+        /// <param name="transaction">The SQLite transaction used for the credential updates.</param>
+        /// <returns>
+        /// <see langword="true"/> when every credential is updated successfully; otherwise, <see langword="false"/>.
+        /// </returns>
+        private bool MigrateToVersion2(SecretString password, SqliteTransaction transaction)
+        {
+            List<EncryptedCredential> credentials = GetCredentials();
+
+            KeyGenerator keygen = GetKeyGenerator();
+            Span<byte> encryptionKey = stackalloc byte[AES256.KeySize];
+            try
+            {
+                keygen.GetKey(password.GetData(), encryptionKey);
+
+                using var command = connection.CreateCommand();
+                command.Transaction = transaction;
+                command.CommandText = """
+                    UPDATE Credentials
+                    SET Nonce = $nonce, Password = $password, AuthTag = $tag
+                    WHERE AccountName = $account;
+                    """;
+                command.Parameters.Add("$nonce", SqliteType.Blob);
+                command.Parameters.Add("$password", SqliteType.Blob);
+                command.Parameters.Add("$tag", SqliteType.Blob);
+                command.Parameters.Add("$account", SqliteType.Text);
+                command.Prepare();
+
+                int updated = 0;
+                foreach (EncryptedCredential oldCredential in credentials)
+                {
+                    using PlaintextCredential plaintextCredential = oldCredential.DecryptLegacy_v1(encryptionKey);
+                    EncryptedCredential newCredential = plaintextCredential.Encrypt(encryptionKey);
+                    plaintextCredential.Password.Zeroise(); // remove plaintext secrets from memory immediately
+
+                    command.Parameters[0].Value = newCredential.EncryptionNonce;
+                    command.Parameters[1].Value = newCredential.EncryptedPassword;
+                    command.Parameters[2].Value = newCredential.EncryptionTag;
+                    command.Parameters[3].Value = oldCredential.Name;
+                    updated += command.ExecuteNonQuery();
+                }
+                return (updated == credentials.Count);
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(encryptionKey);
+            }
+        }
+
+
+        /// <summary>
+        /// Updates the stored database version.
+        /// </summary>
+        /// <param name="version">The database version number to store.</param>
+        /// <param name="transaction">The (optional) SQLite transaction of which this update must be part of.</param>
+        /// <returns>
+        /// <see langword="true"/> if the update operation succeeded, <see langword="false"/> otherwise.
+        /// </returns>
+        private bool UpdateDatabaseVersion(int version, SqliteTransaction? transaction)
+        {
+            byte[] versionBytes = new byte[sizeof(int)];
+            BinaryPrimitives.WriteInt32LittleEndian(versionBytes, version);
+
+            using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = """
+                UPDATE ServiceData
+                SET Value = $version
+                WHERE Name = 'DatabaseVersion';
+                """;
+            command.Parameters.AddWithValue("$version", versionBytes);
+            return (command.ExecuteNonQuery() == 1);
+        }
+
+
+        /// <summary>
         /// Instantiate a KeyGenerator object that, provided with the master password,<br/>
         /// can be used to generate the AES-256 key used to encrypt records in the database.
         /// </summary>
-        /// <returns>A new KeyGenerator instance.</returns>
+        /// <returns>
+        /// A new <see cref="KeyGenerator"/> instance, initialized with the database encryption salt.
+        /// </returns>
         public KeyGenerator GetKeyGenerator()
         {
             return new KeyGenerator(GetEncryptionSalt());
@@ -519,7 +661,9 @@ namespace PasswordBank.DataModel
         /// Query the database to check if it contains any credentials with the given identifier.
         /// </summary>
         /// <param name="identifier">The credential name to look for.</param>
-        /// <returns>A boolean value indicating whether the database contains an account with the given name.</returns>
+        /// <returns>
+        /// A boolean value indicating whether the database contains an account with the given name.
+        /// </returns>
         public bool Contains(string identifier)
         {
             ArgumentException.ThrowIfNullOrEmpty(identifier);
@@ -658,6 +802,7 @@ namespace PasswordBank.DataModel
             // is wrapped into a single transaction, to rollback in case anything fails.
             using var transaction = connection.BeginTransaction();
             using var command = connection.CreateCommand();
+            command.Transaction = transaction;
             command.CommandText = """
                     UPDATE Credentials
                     SET Nonce = $nonce, Password = $password, AuthTag = $tag
