@@ -9,7 +9,7 @@ internal partial class Program
     /// <summary>
     /// The PasswordBank application version number in the <i>Major.Minor.Patch</i> format.
     /// </summary>
-    private static readonly Version VersionNumber = new(1, 1, 1);
+    private static readonly Version VersionNumber = new(1, 2, 0);
 
 
     static void Main(string[] args)
