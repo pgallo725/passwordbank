@@ -17,7 +17,7 @@ PasswordBank is a lightweight, offline password manager with an easy-to-use cons
 - 🔒 **Strong encryption key:** Uses 300,000 iterations of *PBKDF2-SHA-512* to generate the encryption key from the user-selected master password.
 - 🔒 **Defense-in-depth:** Credentials stay always encrypted in memory and are decrypted just-in-time when required, plaintext secrets are wiped from memory as soon as they're not needed anymore.
 - 🚀 **Portable:** No installation required, just run the *.exe* from anywhere (keep the database file alongside it).
-- 🚀 **Lightweight:** The application package is < 8 MB, and has minimal hardware requirements.
+- 🚀 **Lightweight:** The application package is < 7 MB, and has minimal hardware requirements.
 - ✔️ **Easy-to-use:** Simple and intuitive console-based UI, supporting keyboard navigation.
 
 ## Supported platforms
