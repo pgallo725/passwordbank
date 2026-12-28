@@ -204,7 +204,7 @@ internal partial class Program
             return null;
 
         AnsiConsole.Markup($"[{ColorPalette.NEUTRAL}]Tip: [/]");
-        AnsiConsole.Markup($"[{ColorPalette.NEUTRAL_LIGHT}]Find credentials whose identifier contains the provided search string.[/]\n");
+        AnsiConsole.Markup($"[{ColorPalette.NEUTRAL_LIGHT}]You can find credential records even when your search query is not an exact match.[/]\n");
         AnsiConsole.WriteLine();
 
         // Get the search string from user input

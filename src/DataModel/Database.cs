@@ -1,7 +1,10 @@
 ﻿using Microsoft.Data.Sqlite;
 using PasswordBank.Cryptography;
 using PasswordBank.Foundation;
+using Raffinert.FuzzySharp;
+using Raffinert.FuzzySharp.PreProcess;
 using System.Buffers.Binary;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using static SQLitePCL.raw;
@@ -613,7 +616,7 @@ namespace PasswordBank.DataModel
 
 
         /// <summary>
-        /// Search the database for credentials whose identifier contains the provided search string.
+        /// Search the database for credentials whose identifier (fuzzily) matches the provided search string.
         /// </summary>
         /// <param name="searchString">The string used for searching credential records.</param>
         /// <param name="maxResults">The maximum number of possible matches returned by this function.</param>
@@ -632,13 +635,22 @@ namespace PasswordBank.DataModel
                 """;
             using var reader = command.ExecuteReader();
 
-            var entries = new List<EncryptedCredential>();
-            while (entries.Count < maxResults && reader.Read())
+            // Pre-process once before the search loop
+            string cleanSearchString = StringPreprocessor.Full(searchString);
+
+            var entries = new List<(EncryptedCredential credential, double score)>();
+            while (reader.Read())
             {
                 string identifier = reader.GetString(0);
+                string cleanIdentifier = StringPreprocessor.Full(identifier);
 
-                // TODO: employ a Levenshtein distance based search for more accurate results
-                if (identifier.Contains(searchString, StringComparison.OrdinalIgnoreCase))
+                // Compute similarity score by combining partial token set ratio and Jaro-Winkler similarity
+                double tokenSetScore = Fuzz.PartialTokenSetRatio(cleanSearchString, cleanIdentifier, scoreCutoff: 33.0);
+                double jaroWinklerScore = JaroWinkler.NormalizedSimilarity(cleanSearchString, cleanIdentifier, scoreCutoff: 0.33) * 100.0;
+                double similarityScore = (tokenSetScore + jaroWinklerScore) / 2.0;
+
+                // NOTE: filter out matches that are significantly shorter than the search string
+                if (similarityScore > 70.0 && (searchString.Length < identifier.Length + 3))
                 {
                     // Create entry with the values read from the DB
                     EncryptedCredential credential = new()
@@ -650,10 +662,14 @@ namespace PasswordBank.DataModel
                         EncryptedPassword = reader.GetFieldValue<byte[]>(4),
                         EncryptionTag     = reader.GetFieldValue<byte[]>(5)
                     };
-                    entries.Add(credential);
+                    entries.Add(new(credential, similarityScore));
                 }
             }
-            return entries;
+            // Sort the tuples based on the similarity score (highest first)
+            entries.Sort((a, b) => b.score.CompareTo(a.score));
+
+            // Return a list of the first maxResults entries
+            return [.. entries.Take(maxResults).Select(entry => entry.credential)];
         }
 
 
