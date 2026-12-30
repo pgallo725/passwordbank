@@ -62,9 +62,7 @@ internal partial class Program
                     result = false;
 
                 #if DEBUG   // in Debug mode, print the whole exception trace
-                #pragma warning disable IL3050  // WriteException() only used in Debug, no need for AOT compilation
                     AnsiConsole.WriteException(e, Styles.EXCEPTION);
-                #pragma warning restore IL3050
                 #elif RELEASE   // in Release mode, print only a short summary of the error
                     AnsiConsole.MarkupLineInterpolated($"[{ColorPalette.ERROR}][[ERROR]] {e.Message}[/]");
                 #endif
