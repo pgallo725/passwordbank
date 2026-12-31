@@ -4,6 +4,7 @@ using PasswordBank.DataModel;
 using PasswordBank.Foundation;
 using PasswordBank.UI;
 using Spectre.Console;
+using Spectre.Console.Rendering;
 
 namespace PasswordBank;
 
@@ -289,23 +290,84 @@ internal partial class Program
         string identifier = plaintextCredential.Name;
         string? email = plaintextCredential.EmailAddress;
         string? username = plaintextCredential.Username;
-        string password = plaintextCredential.Password.ToString(); // TODO: avoid the string conversion (?)
+        SecretString password = plaintextCredential.Password;
+
+        // Build Spectre.Console renderable segments from these strings in order to measure them
+        // NOTE: for passwords, we assume that there are no UTF-16 special characters
+        Segment identifierSegment = new(Markup.Escape(identifier));
+        Segment emailAddressSegment = string.IsNullOrEmpty(email) ? new("N/A", new Style(ColorPalette.NEUTRAL)) : new (Markup.Escape(email!));
+        Segment usernameSegment = string.IsNullOrEmpty(username) ? new("N/A", new Style(ColorPalette.NEUTRAL)) : new(Markup.Escape(username!));
+        Segment passwordSegment = new(new string('*', password.GetLength()) /* just reserve the space */);
+
+        // Compute the size of the table rows and columns
+        const int border = 1;
+        const int padding = 1;
+        const int firstColumnWidth = 13;
+        int secondColumnMaxWidth = int.Max(Console.WindowWidth - firstColumnWidth - 3 * border - 4 * padding, 1);
+        int secondColumnWidth = int.Max(
+            int.Min(secondColumnMaxWidth, int.Max(identifierSegment.CellCount(), emailAddressSegment.CellCount())),
+            int.Min(secondColumnMaxWidth, int.Max(usernameSegment.CellCount(), passwordSegment.CellCount()))
+        );
+        int identifierRowHeight = int.Max(1, (identifierSegment.CellCount() + (secondColumnWidth - 1)) / secondColumnWidth);
+        int emailAddressRowHeight = int.Max(1, (emailAddressSegment.CellCount() + (secondColumnWidth - 1)) / secondColumnWidth);
+        int usernameRowHeight = int.Max(1, (usernameSegment.CellCount() + (secondColumnWidth - 1)) / secondColumnWidth);
+        int passwordRowHeight = int.Max(1, (passwordSegment.CellCount() + (secondColumnWidth - 1)) / secondColumnWidth);
 
         // Display credential information in a table
         Table table = new();
         table.Title($"[{ColorPalette.PRIMARY} bold]Credential Information[/]");
         table.Border(TableBorder.Heavy);
-        table.AddColumn("Key", c => c.Alignment(Justify.Right));
-        table.AddColumn("Value", c => c.Alignment(Justify.Center));
+        table.AddColumn("Key", c => { c.Width(firstColumnWidth); c.PadLeft(padding); c.PadRight(padding); c.Alignment(Justify.Right); });
+        table.AddColumn("Value", c => { c.Width(secondColumnWidth); c.PadLeft(padding); c.PadRight(padding); c.Alignment(Justify.Center); });
         table.AddRow($"[{ColorPalette.SECONDARY}]Identifier[/]", Markup.Escape(identifier));
         table.AddRow($"[{ColorPalette.SECONDARY}]Email Address[/]", string.IsNullOrEmpty(email) ? $"[{ColorPalette.NEUTRAL}]N/A[/]" : Markup.Escape(email!));
         table.AddRow($"[{ColorPalette.SECONDARY}]Username[/]", string.IsNullOrEmpty(username) ? $"[{ColorPalette.NEUTRAL}]N/A[/]" : Markup.Escape(username!));
-        table.AddRow($"[{ColorPalette.SECONDARY}]Password[/]", Markup.Escape(password));
+        table.AddRow($"[{ColorPalette.SECONDARY}]Password[/]", new string('*', password.GetLength()) /* just reserve the space */);
         table.HideHeaders();
         table.ShowRowSeparators();
 
+        // Save position of the top-left corner of the table
+        ConsoleHelper.ConsolePosition cursorBeforeTable = new()
+        {
+            Row = Console.CursorTop,
+            Column = Console.CursorLeft
+        };
+
         AnsiConsole.Write(table);
         AnsiConsole.WriteLine();
+
+        // Save current cursor position after printing the table
+        ConsoleHelper.ConsolePosition cursorAfterTable = new()
+        {
+            Row = Console.CursorTop,
+            Column = Console.CursorLeft
+        };
+
+        // Handle multi-line text by printing one line at a time with proper offsets
+        int iCharOffset = 0;
+        for (int i = 0; i < passwordRowHeight; i++)
+        {
+            int nLineChars = int.Min(secondColumnWidth, password.GetLength() - iCharOffset);
+            int verticalOffset = 1 /* title */ + border /* top */ + (identifierRowHeight + border) 
+                + (emailAddressRowHeight + border) + (usernameRowHeight + border) + i /* current line */;
+            int horizontalOffset = border /* left */ + (firstColumnWidth + 2 * padding) + border /* middle */
+                + (secondColumnWidth + 2 * padding - nLineChars + 1) / 2 /* center-aligned */;
+
+            // Move the cursor to the cell where we're going to write
+            AnsiConsole.Cursor.SetPosition(
+                cursorBeforeTable.Column + horizontalOffset + 1,
+                cursorBeforeTable.Row + verticalOffset + 1
+                );
+
+            // Write characters one-by-one into the table cell (to avoid going through a string)
+            for (int j = 0; j < nLineChars; j++)
+                AnsiConsole.Write(password.GetData()[iCharOffset + j]);
+
+            iCharOffset += nLineChars;
+        }
+
+        // Reset to the original cursor position
+        AnsiConsole.Cursor.SetPosition(cursorAfterTable.Column + 1, cursorAfterTable.Row + 1);
     }
 
 

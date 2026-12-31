@@ -138,7 +138,7 @@ namespace PasswordBank.UI
         }
 
 
-        private readonly struct ConsolePosition
+        public readonly struct ConsolePosition
         {
             public int Row { get; init; }
             public int Column { get; init; }
